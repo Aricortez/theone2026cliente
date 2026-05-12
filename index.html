@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The ONE Fotografía - Sistema de Selección</title>
+    <style>
+        :root { --wa-green: #25D366; --accent: #d32f2f; --dark: #1a1a1a; }
+        body { font-family: 'Segoe UI', sans-serif; background: #222; margin: 0; color: #fff; }
+        
+        /* HEADER & ADMIN */
+        .admin-controls { background: #333; padding: 15px; display: flex; justify-content: center; gap: 10px; border-bottom: 2px solid var(--wa-green); }
+        .btn-admin { background: #444; color: white; border: 1px solid #666; padding: 8px 15px; cursor: pointer; border-radius: 4px; }
+        .btn-danger { background: var(--accent); border: none; }
+
+        /* VISTA 1: GALERÍA DE SELECCIÓN */
+        #vista-seleccion { padding: 20px; max-width: 1200px; margin: auto; }
+        .grid-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 15px; margin-top: 20px; }
+        .foto-card { position: relative; cursor: pointer; border-radius: 8px; overflow: hidden; border: 3px solid transparent; transition: 0.2s; background: #333; height: 180px; }
+        .foto-card img { width: 100%; height: 100%; object-fit: cover; }
+        .foto-card.selected { border-color: var(--wa-green); }
+        .foto-card.selected::after { content: "✓"; position: absolute; top: 10px; right: 10px; background: var(--wa-green); color: white; border-radius: 50%; width: 25px; height: 25px; display: flex; align-items: center; justify-content: center; }
+
+        /* VISTA 2: ARMADO */
+        .main-wrapper { display: none; gap: 20px; padding: 20px; justify-content: center; align-items: flex-start; }
+        .sidebar { width: 260px; background: #fff; padding: 15px; border-radius: 10px; height: 85vh; overflow-y: auto; position: sticky; top: 20px; color: #000; }
+        .thumb { width: 100%; height: 110px; margin-bottom: 10px; cursor: grab; border-radius: 5px; overflow: hidden; border: 1px solid #ddd; position: relative; }
+        .thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+        /* HOJA DIGITAL */
+        .paper { background: white; width: 800px; padding: 40px; color: #000; box-shadow: 0 0 30px rgba(0,0,0,0.5); }
+        .header-paper { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #000; margin-bottom: 20px; padding-bottom: 10px; }
+        .logo { width: 150px; }
+        
+        .drop-zone { border: 1px solid #000; min-height: 60px; display: flex; align-items: center; justify-content: center; background: #f0f0f0; position: relative; font-size: 10px; text-transform: uppercase; cursor: pointer; }
+        .drop-zone img { width: 100%; height: 100%; object-fit: cover; position: absolute; }
+        
+        .collage-grid { display: grid; grid-template-columns: 1.4fr 1fr; grid-template-rows: repeat(3, 110px) 130px; gap: 10px; padding: 15px; border: 2px solid #000; }
+        .z-main { grid-row: span 3; }
+        .z-pano { grid-column: span 2; }
+
+        .btn-final { background: var(--wa-green); color: white; border: none; padding: 20px; width: 100%; font-size: 20px; font-weight: bold; cursor: pointer; margin-top: 20px; border-radius: 8px; }
+        
+        .hidden { display: none !important; }
+        .remove-btn { position: absolute; top: 2px; right: 2px; background: red; color: white; border: none; border-radius: 50%; width: 18px; cursor: pointer; z-index: 5; }
+    </style>
+</head>
+<body>
+
+    <!-- PANEL GERENTE -->
+    <div class="admin-controls">
+        <input type="file" id="input-folder" webkitdirectory directory class="hidden" onchange="procesarCarpeta(event)">
+        <button class="btn-admin" onclick="document.getElementById('input-folder').click()">📁 CARGAR CARPETA CLIENTE</button>
+        <button class="btn-admin btn-danger" onclick="limpiarTodo()">🗑️ BORRAR TODO / NUEVO CLIENTE</button>
+    </div>
+
+    <!-- VISTA 1: SELECCIÓN DEL CLIENTE -->
+    <div id="vista-seleccion">
+        <h2 style="text-align: center; color: var(--wa-green);">PASO 1: SELECCIONA TUS FOTOS PREFERIDAS</h2>
+        <p style="text-align: center;">Haz clic en todas las fotos que te gustarían para tu paquete.</p>
+        <div id="grid-fotos" class="grid-fotos">
+            <!-- Se llena dinámicamente -->
+        </div>
+        <div style="text-align: center; margin-top: 30px;">
+            <button class="btn-final" style="width: auto; padding: 15px 50px;" onclick="irAArmado()">CONTINUAR AL COLLAGE →</button>
+        </div>
+    </div>
+
+    <!-- VISTA 2: ARMADO (SE MUESTRA DESPUÉS DE SELECCIONAR) -->
+    <div class="main-wrapper" id="vista-armado">
+        <div class="sidebar">
+            <h3 style="text-align: center; border-bottom: 1px solid #ccc; padding-bottom: 10px;">FOTOS ELEGIDAS</h3>
+            <div id="lista-elegidas"></div>
+        </div>
+
+        <div class="paper">
+            <div class="header-paper">
+                <img src="WhatsApp Image 2026-05-06 at 1.00.10 PM.jpeg" class="logo">
+                <h1 style="margin:0; font-size: 22px;">SELECCIÓN FOTOGRÁFICA</h1>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 20px;">
+                <input type="text" id="c_nombre" placeholder="NOMBRE DEL CLIENTE" style="padding: 8px; border: none; border-bottom: 1px solid #000;">
+                <input type="text" id="c_escuela" placeholder="ESCUELA" style="padding: 8px; border: none; border-bottom: 1px solid #000;">
+                <input type="text" id="c_carrera" placeholder="CARRERA" style="padding: 8px; border: none; border-bottom: 1px solid #000;">
+            </div>
+
+            <h3>FOTOS DE PAQUETE</h3>
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px;">
+                <div class="drop-zone" data-id="INDIVIDUAL_1">Individual 1</div>
+                <div class="drop-zone" data-id="INDIVIDUAL_2">Individual 2</div>
+                <div class="drop-zone" data-id="AMIGOS">Amigos</div>
+                <div class="drop-zone" data-id="FAMILIA">Familia</div>
+            </div>
+
+            <h3>COLLAGE PERSONALIZADO</h3>
+            <div class="collage-grid">
+                <div class="drop-zone z-main" data-id="COLL_VERTICAL">Vertical Principal</div>
+                <div class="drop-zone" data-id="COLL_1">Foto 1</div>
+                <div class="drop-zone" data-id="COLL_2">Foto 2</div>
+                <div class="drop-zone" data-id="COLL_3">Foto 3</div>
+                <div class="drop-zone z-pano" data-id="PANORAMICA">Panorámica</div>
+            </div>
+
+            <button class="btn-final" onclick="enviarWhatsApp()">FINALIZAR Y ENVIAR A WHATSAPP</button>
+        </div>
+    </div>
+
+    <script>
+        let fotosBase = JSON.parse(localStorage.getItem('fotos_cliente')) || [];
+        let fotosElegidas = [];
+
+        // AL CARGAR LA PÁGINA
+        window.onload = () => {
+            if(fotosBase.length > 0) renderizarSeleccion();
+        };
+
+        // GERENTE CARGA CARPETA
+        function procesarCarpeta(e) {
+            const files = e.target.files;
+            fotosBase = [];
+            let procesados = 0;
+
+            Array.from(files).forEach(file => {
+                if(file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        fotosBase.push({ id: file.name, src: event.target.result });
+                        procesados++;
+                        if(procesados === Array.from(files).filter(f => f.type.startsWith('image/')).length) {
+                            localStorage.setItem('fotos_cliente', JSON.stringify(fotosBase));
+                            renderizarSeleccion();
+                        }
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+        }
+
+        // MOSTRAR FOTOS PARA QUE EL CLIENTE ELIJA
+        function renderizarSeleccion() {
+            const grid = document.getElementById('grid-fotos');
+            grid.innerHTML = "";
+            fotosBase.forEach(foto => {
+                const div = document.createElement('div');
+                div.className = "foto-card";
+                div.innerHTML = `<img src="${foto.src}">`;
+                div.onclick = () => {
+                    div.classList.toggle('selected');
+                };
+                div.dataset.id = foto.id;
+                grid.appendChild(div);
+            });
+        }
+
+        // PASAR A LA ETAPA DE ARRASTRAR
+        function irAArmado() {
+            const seleccionados = document.querySelectorAll('.foto-card.selected');
+            if(seleccionados.length === 0) return alert("Por favor, selecciona al menos algunas fotos.");
+
+            fotosElegidas = [];
+            seleccionados.forEach(card => {
+                const foto = fotosBase.find(f => f.id === card.dataset.id);
+                fotosElegidas.push(foto);
+            });
+
+            document.getElementById('vista-seleccion').classList.add('hidden');
+            document.getElementById('vista-armado').style.display = "flex";
+
+            const lista = document.getElementById('lista-elegidas');
+            lista.innerHTML = "";
+            fotosElegidas.forEach(foto => {
+                const thumb = document.createElement('div');
+                thumb.className = "thumb";
+                thumb.draggable = true;
+                thumb.innerHTML = `<img src="${foto.src}">`;
+                thumb.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('id', foto.id);
+                    e.dataTransfer.setData('src', foto.src);
+                });
+                lista.appendChild(thumb);
+            });
+        }
+
+        // LÓGICA DRAG & DROP
+        document.querySelectorAll('.drop-zone').forEach(zona => {
+            zona.ondragover = (e) => e.preventDefault();
+            zona.ondrop = (e) => {
+                const id = e.dataTransfer.getData('id');
+                const src = e.dataTransfer.getData('src');
+                zona.innerHTML = `<img src="${src}"><button class="remove-btn" onclick="quitarFoto(event, this)">X</button>`;
+                zona.dataset.archivo = id;
+            };
+        });
+
+        function quitarFoto(e, btn) {
+            e.stopPropagation();
+            const zona = btn.parentElement;
+            zona.innerHTML = zona.dataset.id.replace(/_/g, ' ');
+            delete zona.dataset.archivo;
+        }
+
+        function limpiarTodo() {
+            if(confirm("¿Borrar todas las fotos y datos del cliente actual?")) {
+                localStorage.clear();
+                location.reload();
+            }
+        }
+
+        function enviarWhatsApp() {
+            const nombre = document.getElementById('c_nombre').value;
+            if(!nombre) return alert("Ingresa el nombre del cliente");
+
+            let resumen = `📸 *PEDIDO THE ONE - ${nombre}*\n\n`;
+            document.querySelectorAll('.drop-zone').forEach(zona => {
+                const foto = zona.dataset.archivo || "No seleccionada";
+                resumen += `• *${zona.dataset.id}:* ${foto}\n`;
+            });
+
+            const link = `https://api.whatsapp.com/send?phone=9611286319text=${encodeURIComponent(resumen)}`;
+            window.open(link, '_blank');
+        }
+    </script>
+</body>
+</html>
